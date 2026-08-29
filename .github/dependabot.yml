@@ -1,0 +1,16 @@
+version: 2
+updates:
+  # The firmware's own dependencies (Arduino libraries) are not a Dependabot
+  # ecosystem -- they are pinned in the CI workflow and reviewed by hand.
+  # What Dependabot CAN keep current here is the CI supply
+  # chain: a stale, unpinned action is a real attack surface on a public repo.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+    labels:
+      - "dependencies"
+      - "ci"

@@ -1,0 +1,31 @@
+# Normalise line endings. The maintainer works on Windows; contributors will
+# not. Without this, a Linux clone sees the entire sketch as modified and
+# every diff becomes unreadable.
+* text=auto eol=lf
+
+# Windows-only files keep CRLF in the working tree.
+*.bat  text eol=crlf
+*.cmd  text eol=crlf
+
+# Never touch binaries.
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.webp binary
+*.bin  binary
+*.elf  binary
+*.pdf  binary
+
+# Firmware and docs: mark as text so GitHub renders diffs properly.
+*.ino  text diff=cpp
+*.h    text diff=cpp
+*.cpp  text diff=cpp
+*.py   text diff=python
+*.md   text
+*.yml  text
+*.yaml text
+
+# Keep generated/vendored paths out of language statistics and diffs.
+docs/**       linguist-documentation
+*.example.h   linguist-documentation

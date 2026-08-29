@@ -1,0 +1,34 @@
+# --- SECRETS: never commit ---
+SpotifyDeskController/config.h
+*.secret
+.env
+
+# Arduino / PlatformIO build output
+build/
+.pio/
+.pioenvs/
+*.bin
+*.elf
+*.map
+
+# Editors / OS
+.vscode/
+.idea/
+desktop.ini
+.DS_Store
+Thumbs.db
+
+__pycache__/
+*.pyc
+
+# Arduino / arduino-cli
+SpotifyDeskController/build/
+tools/*/build/
+
+# Local git hooks are installed by tools/install-hooks.sh, not committed
+.git/hooks/
+
+# Scratch
+*.log
+*.tmp
+repooncesi.txt

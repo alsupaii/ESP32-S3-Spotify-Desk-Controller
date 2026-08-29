@@ -1,0 +1,65 @@
+# gitleaks configuration
+# Used by the CI secret scan and by tools/pre-commit locally.
+#
+# Philosophy: keep the default ruleset (it covers ~150 provider formats), and
+# add only what this project specifically needs — Spotify credential shapes,
+# plus an allowlist so the placeholder values in config.example.h don't cause
+# alert fatigue. A scanner people learn to ignore is worse than no scanner.
+
+title = "ESP32-S3 Spotify Desk Controller"
+
+[extend]
+useDefault = true
+
+# -----------------------------------------------------------------------------
+# Project-specific rules
+# -----------------------------------------------------------------------------
+
+[[rules]]
+id = "spotify-client-id"
+description = "Spotify client ID (32 hex chars)"
+regex = '''(?i)SPOTIFY_CLIENT_ID\s*"?[^"]*"([0-9a-f]{32})"'''
+tags = ["spotify", "client-id"]
+entropy = 3.0
+
+[[rules]]
+id = "spotify-client-secret"
+description = "Spotify client secret (32 hex chars)"
+regex = '''(?i)SPOTIFY_CLIENT_SECRET\s*"?[^"]*"([0-9a-f]{32})"'''
+tags = ["spotify", "secret"]
+entropy = 3.0
+
+[[rules]]
+id = "spotify-refresh-token"
+description = "Spotify refresh token (long base64url blob, usually AQ*-prefixed)"
+regex = '''(?i)SPOTIFY_REFRESH_TOKEN\s*"?[^"]*"([A-Za-z0-9_-]{60,})"'''
+tags = ["spotify", "token"]
+
+[[rules]]
+id = "wifi-password-literal"
+description = "Wi-Fi password assigned as a string literal"
+regex = '''(?i)#define\s+WIFI_PASSWORD\s+"(?!BURAYA|YOUR_|CHANGE|xxx)([^"]{8,})"'''
+tags = ["wifi", "credential"]
+
+# -----------------------------------------------------------------------------
+# Allowlist — placeholders and documentation, not secrets
+# -----------------------------------------------------------------------------
+
+[allowlist]
+description = "Template files, docs, and placeholder values"
+
+paths = [
+  '''SpotifyDeskController/config\.example\.h''',
+  '''(^|/)README(\.[a-z]{2})?\.md$''',
+  '''(^|/)SECURITY\.md$''',
+  '''(^|/)CONTRIBUTING\.md$''',
+  '''(^|/)docs/.*\.md$''',
+  '''(^|/)\.gitleaks\.toml$''',
+]
+
+regexes = [
+  '''YOUR_[A-Z_]+''',
+  '''BURAYA_[A-Z_]+''',
+  '''postgres://user:password@''',
+  '''xxxxxxxx''',
+]

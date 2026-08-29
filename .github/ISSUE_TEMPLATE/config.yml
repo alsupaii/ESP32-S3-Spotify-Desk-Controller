@@ -1,0 +1,19 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 🔒 Security vulnerability
+    url: https://github.com/alsupaii/ESP32-S3-Spotify-Desk-Controller/security/advisories/new
+    about: >
+      Do NOT open a public issue. Report privately here so a fix can be prepared
+      before disclosure. See SECURITY.md for the 90-day coordinated disclosure policy.
+
+  - name: 📖 Setup help — read the README first
+    url: https://github.com/alsupaii/ESP32-S3-Spotify-Desk-Controller#troubleshooting
+    about: >
+      Blank OLED, INVALID_CLIENT redirect errors, 403 on play/pause, random
+      reboots — the Troubleshooting table covers all of these.
+
+  - name: 🔌 Wiring and pin questions
+    url: https://github.com/alsupaii/ESP32-S3-Spotify-Desk-Controller/blob/main/docs/wiring.md
+    about: >
+      Full pinout, ASCII diagram, and the ESP32-S3 N16R8 pin traps (GPIO 35/36/37
+      belong to the octal PSRAM and will crash the board).

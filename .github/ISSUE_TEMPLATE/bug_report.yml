@@ -1,0 +1,105 @@
+name: Bug report
+description: Something does not work. Wrong behaviour, a crash, a blank screen.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report.
+
+        ⚠️ **Do not paste your `config.h`, client secret, refresh token, or Wi-Fi
+        password.** If you already did that somewhere, rotate the secret in the
+        Spotify dashboard and re-run `tools/get_refresh_token.py`.
+
+        For a **security vulnerability**, do not open an issue —
+        see [SECURITY.md](../blob/main/SECURITY.md).
+
+  - type: checkboxes
+    id: prechecks
+    attributes:
+      label: Before you file
+      description: These resolve most reports. Please actually run them.
+      options:
+        - label: I flashed `tools/I2CScanner` and it finds a device (`0x3C` or `0x3D`)
+        - label: I flashed `tools/ButtonTest` and every button registers exactly one tap per press
+        - label: I read the Troubleshooting table in the README
+        - label: I confirmed my Spotify account is **Premium** (transport control is Premium-only)
+
+  - type: textarea
+    id: what-happens
+    attributes:
+      label: What happens
+      description: What you see, versus what you expected.
+      placeholder: |
+        The OLED shows "Token HATASI" about a second after boot.
+        I expected it to show the current track.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Power the board from a wall adapter
+        2. Start Spotify on my phone and play something
+        3. Wait ~10 seconds
+    validations:
+      required: true
+
+  - type: textarea
+    id: serial
+    attributes:
+      label: Serial Monitor output (115200 baud)
+      description: >
+        This resolves most reports on its own. Include the boot lines.
+        Redact nothing except credentials — the firmware does not print those.
+      render: text
+    validations:
+      required: true
+
+  - type: input
+    id: board
+    attributes:
+      label: Board
+      placeholder: ESP32-S3-DevKitC-1 N16R8
+    validations:
+      required: true
+
+  - type: input
+    id: display
+    attributes:
+      label: OLED module
+      placeholder: 0.96" SSD1306 128x64 I2C, header order VCC GND SCL SDA, address 0x3C
+    validations:
+      required: true
+
+  - type: input
+    id: pins
+    attributes:
+      label: Your pin map
+      description: If you changed it from the defaults, say so here.
+      placeholder: SDA=9 SCL=8, PREV=5 PLAY=6 NEXT=4 (defaults)
+    validations:
+      required: true
+
+  - type: input
+    id: versions
+    attributes:
+      label: Toolchain versions
+      placeholder: Arduino IDE 2.3.4, esp32 core 3.1.1, ArduinoJson 7.2.1, U8g2 2.35.30
+    validations:
+      required: true
+
+  - type: dropdown
+    id: power
+    attributes:
+      label: How is the board powered?
+      options:
+        - USB from a PC
+        - USB wall adapter
+        - Power bank
+        - Other
+    validations:
+      required: true

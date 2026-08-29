@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Least privilege: nothing here needs write access.
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Compiles every sketch in the repo against the real ESP32-S3 toolchain.
+  # This is the check that matters: firmware that does not build is not a
+  # project, it is a text file. It also catches the .ino-specific trap where the
+  # IDE's auto-generated prototypes land above a struct they depend on.
+  # ---------------------------------------------------------------------------
+  compile:
+    name: Compile sketches
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # config.h is gitignored (it holds real credentials). The example file has
+      # placeholder values that compile fine, so CI stands one up on the fly.
+      - name: Stage a placeholder config.h
+        run: cp SpotifyDeskController/config.example.h SpotifyDeskController/config.h
+
+      - name: Compile
+        uses: arduino/compile-sketches@v1
+        with:
+          # Bare FQBN on purpose: flash size / PSRAM / partition scheme affect
+          # flashing and runtime, not whether the code compiles. Pinning them
+          # here would only make CI brittle against board-package renames.
+          fqbn: esp32:esp32:esp32s3
+          platforms: |
+            - name: esp32:esp32
+              source-url: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          libraries: |
+            - name: ArduinoJson
+              version: ^7.0.0
+            - name: U8g2
+          sketch-paths: |
+            - SpotifyDeskController
+            - tools/I2CScanner
+            - tools/ButtonTest
+          enable-warnings-report: true
+          verbose: false
+
+  # ---------------------------------------------------------------------------
+  # Layered secret defence, gate 2. Gate 1 is .gitignore + the local pre-commit
+  # hook; gate 3 is GitHub's own Push Protection (enable it in repo settings).
+  # fetch-depth: 0 so the whole history is scanned, not just the tip commit.
+  # ---------------------------------------------------------------------------
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: false
+
+  # ---------------------------------------------------------------------------
+  # Cheap hygiene: catch a committed config.h before a human review has to.
+  # ---------------------------------------------------------------------------
+  hygiene:
+    name: Repo hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: config.h must never be tracked
+        run: |
+          if git ls-files --error-unmatch SpotifyDeskController/config.h > /dev/null 2>&1; then
+            echo "::error file=SpotifyDeskController/config.h::config.h is tracked by git."
+            echo "It holds real Wi-Fi and Spotify credentials and must stay local."
+            echo "Fix: git rm --cached SpotifyDeskController/config.h"
+            echo "Then rotate the client secret and re-run tools/get_refresh_token.py,"
+            echo "because anything pushed to a public repo must be considered leaked."
+            exit 1
+          fi
+          echo "ok - config.h is not tracked"
+
+      - name: config.example.h must stay in sync with config.h's keys
+        run: |
+          # Every #define the firmware reads must exist in the example file,
+          # otherwise a fresh clone fails to compile with a confusing error.
+          missing=0
+          for key in WIFI_SSID WIFI_PASSWORD SPOTIFY_CLIENT_ID \
+                     SPOTIFY_CLIENT_SECRET SPOTIFY_REFRESH_TOKEN \
+                     FOLD_UNICODE_TO_ASCII; do
+            if ! grep -q "define $key" SpotifyDeskController/config.example.h; then
+              echo "::error::config.example.h is missing #define $key"
+              missing=1
+            fi
+          done
+          exit $missing

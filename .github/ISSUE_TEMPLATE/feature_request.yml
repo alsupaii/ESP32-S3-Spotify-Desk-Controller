@@ -1,0 +1,69 @@
+name: Feature request
+description: Suggest a change or addition.
+title: "[feat] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Read [CONTRIBUTING.md](../blob/main/CONTRIBUTING.md#scope) first — it lists
+        what is in scope and what will be declined.
+
+        **A Bluetooth transport will be declined.** The ESP32-S3 has no Bluetooth
+        Classic radio, so AVRCP (the profile that carries both commands *and*
+        track metadata) is impossible on this chip, and BLE HID is one-way so the
+        display would have nothing to show. This is a hardware fact, not a
+        preference. A BLE-HID build is a fine project — it is just a different one.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: >
+        Describe the situation where the current firmware falls short. Start from
+        the problem, not the solution — a good problem statement often has a
+        simpler answer than the feature you had in mind.
+      placeholder: |
+        When my laptop sleeps, the screen keeps showing the last track as if it
+        were still playing. I cannot tell at a glance whether it is live.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behaviour
+      description: What should the device do instead? Be concrete about the screen and the buttons.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: cost
+    attributes:
+      label: What does this cost?
+      description: >
+        Every addition costs something. Pick the biggest cost honestly — a
+        proposal that claims to cost nothing usually has not been thought through.
+      options:
+        - A new library dependency
+        - More heap or flash
+        - Another network request per poll cycle
+        - A new button or gesture to learn
+        - Screen space taken from something already there
+        - Genuinely nothing — it is a pure fix
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What else did you consider?
+      description: Including "do nothing" — why is that not good enough?
+
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contribution
+      options:
+        - label: I am willing to implement this and test it on real hardware
+        - label: I have the hardware to test it on
