@@ -38,8 +38,20 @@ tags = ["spotify", "token"]
 [[rules]]
 id = "wifi-password-literal"
 description = "Wi-Fi password assigned as a string literal"
-regex = '''(?i)#define\s+WIFI_PASSWORD\s+"(?!BURAYA|YOUR_|CHANGE|xxx)([^"]{8,})"'''
+# No lookahead here. gitleaks compiles rules with Go's RE2 engine, which has no
+# (?!...) - a config containing one does not merely fail to match, it makes
+# gitleaks panic on startup and take the whole scan down with it. Placeholders
+# are excluded by the rule-level allowlist below instead, which is the
+# supported way to say "except these".
+regex = '''(?i)#define\s+WIFI_PASSWORD\s+"([^"]{8,})"'''
 tags = ["wifi", "credential"]
+
+  [rules.allowlist]
+  description = "Shipped placeholder values are not passwords"
+  regexTarget = "line"
+  regexes = [
+    '''(?i)"(BURAYA|YOUR_|CHANGE|xxx)[^"]*"''',
+  ]
 
 # -----------------------------------------------------------------------------
 # Allowlist — placeholders and documentation, not secrets
