@@ -50,7 +50,10 @@ static const uint32_t POLL_IDLE_MS      = 12000;  // refresh rate while paused/i
 static const uint32_t POLL_AFTER_CMD_MS = 700;    // quick re-poll after a button press
 static const uint32_t DEBOUNCE_MS       = 35;
 static const uint32_t LONGPRESS_MS      = 500;    // hold threshold
-static const uint16_t VOL_REPEAT_MS     = 350;    // volume auto-repeat while held
+static const uint16_t VOL_REPEAT_MS     = 350;    // (kept: chord volume repeat)
+static const uint16_t DOUBLETAP_MS      = 350;    // window for the second tap
+static const uint16_t SEEK_REPEAT_MS    = 300;    // scrub step rate while held
+static const int32_t  SEEK_STEP_MS      = 10000;  // 10 s per scrub step
 static const int8_t   VOL_STEP          = 5;      // % per repeat
 static const uint16_t VOL_OVERLAY_MS    = 1400;   // how long the volume popup stays
 static const uint16_t FRAME_MS          = 66;     // ~15 fps redraw (marquee smoothness)
@@ -140,6 +143,19 @@ static bool     viewLocked = false;    // set when the user picks a view by hand
 static uint32_t hintShownAt = 0;
 static const char* hintText = "";
 
+// --- Scrubbing -------------------------------------------------------------
+// Holding PREV/NEXT moves a local target, and only the release sends one seek.
+// Firing a request per repeat would be ~3 API calls a second, each of them a
+// blocking round trip - the scrub would stutter against its own traffic.
+static bool    seeking      = false;
+static int32_t seekTargetMs = 0;
+
+// True when PREV/NEXT was used as a volume chord while PLAY was held down, so
+// releasing PLAY does not also fire its own action.
+static bool playChordUsed = false;
+
+static uint32_t tapPrevAt = 0, tapNextAt = 0;
+
 // Work queued after a track change. Each item costs one blocking HTTP call, so
 // we do at most one per loop pass - the same stall the player poll already has,
 // never two back to back.
@@ -189,9 +205,9 @@ struct Button {
 // PLAY is different: it has three actions, told apart by how long you hold it,
 // so it can only decide on release. Meanwhile the screen shows what letting go
 // will do - you never have to guess which one you are about to trigger.
-static Button bPrev{BTN_PREV, VOL_REPEAT_MS, false},
-              bPlay{BTN_PLAY, 0,             true},
-              bNext{BTN_NEXT, VOL_REPEAT_MS, false};
+static Button bPrev{BTN_PREV, SEEK_REPEAT_MS, false},
+              bPlay{BTN_PLAY, 0,              true},
+              bNext{BTN_NEXT, SEEK_REPEAT_MS, false};
 
 // Volume popup state: the OLED shows a volume overlay for a moment after a change.
 static uint32_t volShownAt   = 0;
@@ -390,6 +406,11 @@ static bool abortFetch() {
 // has to stay in step with the music - the progress bar, which lyric line is
 // lit, when the cover hands over - reads the clock through this one function.
 static uint32_t nowProgressMs() {
+  // While scrubbing the whole screen follows the target, not the music: the
+  // bar, the clock and the lyric line all jump with it, so you can see where
+  // you are about to land instead of guessing.
+  if (seeking) return (uint32_t)(seekTargetMs < 0 ? 0 : seekTargetMs);
+
   uint32_t p = ps.progressMs;
   if (ps.isPlaying) p += (millis() - lastPollMs);
   if (ps.durationMs && p > ps.durationMs) p = ps.durationMs;
@@ -533,25 +554,56 @@ static void renderLyrics(uint32_t now) {
   drawProgressStrip(59);
 }
 
-// While PLAY is held, announce what letting go will do. The user should never
-// have to discover which of the three actions they triggered after the fact.
+// While PLAY is held, announce what letting go will do, and what the other two
+// buttons mean for as long as it is down. The user should never have to
+// discover which of the three actions they triggered after the fact.
 static void drawHoldHint(uint32_t now) {
-  const char* msg = nullptr;
+  const char* msg  = nullptr;
+  const char* msg2 = nullptr;
   uint32_t held = playHeldMs();
 
-  if (held >= RESYNC_HOLD_MS)      msg = "BIRAK: SENKRON";
-  else if (held >= LONGPRESS_MS)   msg = (view == VIEW_LYRICS) ? "BIRAK: KAPAK"
+  if (held >= RESYNC_HOLD_MS)    { msg = "BIRAK: SENKRON"; msg2 = "PREV/NEXT: ses"; }
+  else if (held >= LONGPRESS_MS) { msg = (view == VIEW_LYRICS) ? "BIRAK: KAPAK"
                                                                : "BIRAK: SOZLER";
+                                   msg2 = "PREV/NEXT: ses"; }
+  else if (held > 0)             { msg = "PREV/NEXT: ses"; }
   else if (now - hintShownAt < HINT_MS && hintText[0]) msg = hintText;
 
   if (!msg) return;
 
   u8g2.setFont(u8g2_font_5x7_tf);
-  int w = u8g2.getUTF8Width(msg) + 8;
-  int x = (128 - w) / 2;
-  u8g2.setDrawColor(0); u8g2.drawBox(x, 16, w, 14);
-  u8g2.setDrawColor(1); u8g2.drawFrame(x, 16, w, 14);
-  u8g2.drawUTF8(x + 4, 26, msg);
+  int w = u8g2.getUTF8Width(msg);
+  if (msg2) { int w2 = u8g2.getUTF8Width(msg2); if (w2 > w) w = w2; }
+  w += 8;
+  int h = msg2 ? 24 : 14;
+  int x = (128 - w) / 2, y = msg2 ? 20 : 25;
+
+  u8g2.setDrawColor(0); u8g2.drawBox(x, y, w, h);
+  u8g2.setDrawColor(1); u8g2.drawFrame(x, y, w, h);
+  u8g2.drawUTF8(x + 4, y + 10, msg);
+  if (msg2) u8g2.drawUTF8(x + 4, y + 20, msg2);
+}
+
+// Scrub overlay: where the release will land, and how far that is from here.
+// Without the delta you are reading an absolute time with nothing to compare
+// it to, which is exactly the moment you overshoot.
+static void drawSeekOverlay() {
+  char target[10], delta[14];
+  fmtTime(target, sizeof(target), (uint32_t)seekTargetMs);
+
+  int32_t base = (int32_t)ps.progressMs;
+  if (ps.isPlaying) base += (int32_t)(millis() - lastPollMs);
+  int32_t d = (seekTargetMs - base) / 1000;
+  snprintf(delta, sizeof(delta), "%+ld sn", (long)d);
+
+  const int w = 74, x = (128 - w) / 2, y = 18;
+  u8g2.setDrawColor(0); u8g2.drawBox(x, y, w, 28);
+  u8g2.setDrawColor(1); u8g2.drawFrame(x, y, w, 28);
+
+  u8g2.setFont(u8g2_font_6x12_tf);
+  u8g2.drawUTF8(x + (w - u8g2.getUTF8Width(target)) / 2, y + 13, target);
+  u8g2.setFont(u8g2_font_5x7_tf);
+  u8g2.drawUTF8(x + (w - u8g2.getUTF8Width(delta)) / 2, y + 24, delta);
 }
 
 static void drawVolumeOverlay() {
@@ -598,7 +650,8 @@ static void render() {
   if (view == VIEW_LYRICS) renderLyrics(now);
   else                     renderCover(now);
 
-  if (now - volShownAt < VOL_OVERLAY_MS) drawVolumeOverlay();
+  if (seeking)                           drawSeekOverlay();
+  else if (now - volShownAt < VOL_OVERLAY_MS) drawVolumeOverlay();
   drawHoldHint(now);
 
   u8g2.sendBuffer();
@@ -1214,6 +1267,27 @@ static void cmdSkip(bool forward) {
   nextPollAt = millis() + POLL_AFTER_CMD_MS;
 }
 
+// Seek: PUT /v1/me/player/seek?position_ms=N
+// Sent once, on release, with wherever the scrub ended up.
+static void cmdSeek(int32_t posMs) {
+  if (!ps.valid) { nextPollAt = millis(); return; }
+  if (posMs < 0) posMs = 0;
+  if (ps.durationMs && posMs > (int32_t)ps.durationMs - 1000)
+    posMs = (int32_t)ps.durationMs - 1000;
+
+  ps.progressMs = (uint32_t)posMs;      // optimistic: the bar is already there
+  lastPollMs    = millis();
+  render();
+
+  int code = spotifyRequest("PUT",
+      "/v1/me/player/seek?position_ms=" + String(posMs));
+  if (code == 403 || code == 404) {
+    status = ST_API_ERR;
+    statusDetail = "sarma reddedildi";
+  }
+  nextPollAt = millis() + POLL_AFTER_CMD_MS;
+}
+
 // Volume: PUT /v1/me/player/volume?volume_percent=N
 // Not every Spotify Connect device accepts remote volume (phones often don't).
 // If the API refuses, we say so on screen instead of silently doing nothing.
@@ -1248,6 +1322,7 @@ static void cmdVolume(int delta) {
 //          1 = short release (tap)
 //          2 = hold threshold reached / auto-repeat  (actOnRelease == false)
 //          3 = released after a hold, b.heldMs says how long (actOnRelease)
+//          4 = released after a hold (repeating buttons: commit the scrub)
 static uint8_t pollButton(Button& b) {
   bool r = digitalRead(b.pin);
   uint32_t now = millis();
@@ -1264,7 +1339,7 @@ static uint8_t pollButton(Button& b) {
     } else {                                              // released
       b.heldMs = now - b.pressedAt;
       if (b.actOnRelease) ev = (b.heldMs >= LONGPRESS_MS) ? 3 : 1;
-      else if (!b.longFired) ev = 1;
+      else ev = b.longFired ? 4 : 1;      // 4 = released after a hold
     }
   } else if (!b.stable && !b.actOnRelease) {              // still held down
     if (!b.longFired && now - b.pressedAt >= LONGPRESS_MS) {
@@ -1346,14 +1421,44 @@ void loop() {
   // The last two are told apart on release, and the screen announces which one
   // is armed while the button is still down.
   uint8_t evPrev = pollButton(bPrev);
-  if      (evPrev == 1) cmdSkip(false);
-  else if (evPrev == 2) cmdVolume(-VOL_STEP);
-
   uint8_t evNext = pollButton(bNext);
-  if      (evNext == 1) cmdSkip(true);
-  else if (evNext == 2) cmdVolume(+VOL_STEP);
+
+  // A single tap is deliberately inert. That is what keeps the double tap
+  // instant: with no action to hold back, there is nothing to wait 350 ms for.
+  // The screen says so rather than leaving you wondering if the button works.
+  if (evPrev == 1) {
+    if (!bPlay.stable) { cmdVolume(-VOL_STEP); playChordUsed = true; }
+    else if (now - tapPrevAt < DOUBLETAP_MS) { tapPrevAt = 0; cmdSkip(false); }
+    else { tapPrevAt = now; hintText = "cift dokun"; hintShownAt = now; }
+  } else if (evPrev == 2) {
+    if (!seeking) { seekTargetMs = (int32_t)nowProgressMs(); seeking = true; }
+    seekTargetMs -= SEEK_STEP_MS;
+    if (seekTargetMs < 0) seekTargetMs = 0;
+  } else if (evPrev == 4 && seeking) {
+    seeking = false;
+    cmdSeek(seekTargetMs);
+  }
+
+  if (evNext == 1) {
+    if (!bPlay.stable) { cmdVolume(+VOL_STEP); playChordUsed = true; }
+    else if (now - tapNextAt < DOUBLETAP_MS) { tapNextAt = 0; cmdSkip(true); }
+    else { tapNextAt = now; hintText = "cift dokun"; hintShownAt = now; }
+  } else if (evNext == 2) {
+    if (!seeking) { seekTargetMs = (int32_t)nowProgressMs(); seeking = true; }
+    seekTargetMs += SEEK_STEP_MS;
+    if (ps.durationMs && seekTargetMs > (int32_t)ps.durationMs)
+      seekTargetMs = (int32_t)ps.durationMs;
+  } else if (evNext == 4 && seeking) {
+    seeking = false;
+    cmdSeek(seekTargetMs);
+  }
 
   uint8_t evPlay = pollButton(bPlay);
+  if (evPlay == 1 || evPlay == 3) {
+    // PLAY was only the modifier for a volume chord - it does not also toggle
+    // playback or flip the view on the way up.
+    if (playChordUsed) { playChordUsed = false; evPlay = 0; }
+  }
   if (evPlay == 1) {
     cmdPlayPause();
   } else if (evPlay == 3) {

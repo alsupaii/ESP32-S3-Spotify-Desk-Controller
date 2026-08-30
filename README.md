@@ -174,16 +174,31 @@ a player. If nothing is playing anywhere, the screen honestly says
 
 | Action | Result |
 |--------|--------|
-| Tap ⏮ / ⏭ | Previous / next track |
+| **Double-tap ⏮ / ⏭** | Previous / next track |
+| **Hold ⏮ / ⏭** | Scrub back / forward in 10 s steps |
+| Tap ⏮ / ⏭ | Nothing. The screen says `cift dokun` — *double-tap* |
 | Tap ⏯ | Play / pause |
-| **Hold ⏮ / ⏭** | Volume down / up, repeating ~3× per second in 5% steps |
+| **Hold ⏯ + tap ⏮ / ⏭** | Volume down / up in 5% steps |
 | **Hold ⏯ ~0.5 s** | Switch between cover and lyrics, and stop auto-switching |
 | **Hold ⏯ ~2.5 s** | Force a full token + state resync |
 
-⏯ has three actions, so it decides on **release**, by how long you held it.
-While the button is down the screen shows which one is armed — `BIRAK: SOZLER`,
-`BIRAK: KAPAK`, `BIRAK: SENKRON` (*birak* = let go). You never have to find out
-after the fact which one you triggered.
+A single tap is **deliberately inert**, and that is what keeps the double tap
+instant: with no action to hold back, there is nothing to wait 350 ms for. A
+lone tap prints a hint instead of leaving you wondering whether the button
+works.
+
+**Scrubbing sends one request, not thirty.** While you hold the button the
+target moves locally — the progress bar, the clock and the current lyric line
+all follow it, so you see where you are about to land — and the seek is sent
+once, on release. Firing per repeat would be about three blocking round trips a
+second, and the scrub would stutter against its own traffic.
+
+⏯ has three actions of its own, so it decides on **release**, by how long you
+held it. While the button is down the screen shows which one is armed —
+`BIRAK: SOZLER`, `BIRAK: KAPAK`, `BIRAK: SENKRON` (*birak* = let go) — along
+with `PREV/NEXT: ses`, because holding ⏯ also turns the other two buttons into
+a volume control. You never have to find out after the fact which one you
+triggered.
 
 Hold threshold is 500 ms. Volume changes pop up a temporary overlay on the OLED
 showing the level and a bar. Not every Spotify Connect device accepts remote

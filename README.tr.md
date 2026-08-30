@@ -178,16 +178,28 @@ kumandadır, çalar değil. Hiçbir yerde bir şey çalmıyorsa ekran dürüstç
 
 | Hareket | Sonuç |
 |---------|-------|
-| ⏮ / ⏭ kısa bas | Önceki / sonraki şarkı |
+| **⏮ / ⏭ çift dokun** | Önceki / sonraki şarkı |
+| **⏮ / ⏭ basılı tut** | 10 saniyelik adımlarla geri / ileri sar |
+| ⏮ / ⏭ tek dokun | Hiçbir şey. Ekran `cift dokun` yazar |
 | ⏯ kısa bas | Oynat / duraklat |
-| **⏮ / ⏭ basılı tut** | Sesi azalt / artır — saniyede ~3 kez, %5'lik adımlarla |
+| **⏯ basılı tutarken ⏮ / ⏭'ye dokun** | Sesi %5 azalt / artır |
 | **⏯ ~0.5 sn basılı tut** | Kapak ↔ sözler arası geçiş, otomatik geçişi durdurur |
 | **⏯ ~2.5 sn basılı tut** | Token + durum tam senkron (resync) |
 
-⏯'nin üç işlevi var, o yüzden kararı **bıraktığında** veriyor: ne kadar
+Tek dokunuş **bilerek boş bırakıldı** ve çift dokunuşu anında yapan şey de bu:
+geciktirilecek bir iş olmayınca 350 ms beklenecek bir şey de kalmıyor. Yalnız
+bir dokunuşta ekran ipucu yazıyor, böylece buton bozuk mu diye düşünmüyorsun.
+
+**Sarma otuz istek değil, bir istek gönderiyor.** Tuşu tuttuğun sürece hedef
+yerelde kayıyor — ilerleme çubuğu, saat ve o anki söz satırı hedefi takip
+ediyor, yani nereye düşeceğini görüyorsun — ve sarma isteği sen bıraktığında
+tek seferde gidiyor. Her adımda göndermek saniyede üç bloklayan gidiş-dönüş
+demekti; sarma kendi trafiğine takılırdı.
+
+⏯'nin kendi üç işlevi var, o yüzden kararı **bıraktığında** veriyor: ne kadar
 tuttuğuna göre. Sen tuşu basılı tutarken ekran hangisinin kurulu olduğunu
-yazıyor — `BIRAK: SOZLER`, `BIRAK: KAPAK`, `BIRAK: SENKRON`. Yani hangisini
-tetiklediğini sonradan keşfetmek zorunda kalmıyorsun.
+yazıyor — `BIRAK: SOZLER`, `BIRAK: KAPAK`, `BIRAK: SENKRON` — ve yanında
+`PREV/NEXT: ses`, çünkü ⏯'yi tutmak diğer iki butonu ses kontrolüne çeviriyor.
 
 Basılı tutma eşiği 500 ms. Ses değişince ekranda seviyeyi ve çubuğu gösteren
 geçici bir kutu çıkar. Her Spotify Connect cihazı uzaktan ses kontrolünü kabul

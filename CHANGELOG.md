@@ -11,7 +11,33 @@ enough.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- **Scrubbing.** Hold ⏮/⏭ to move through the track in 10 s steps. The target
+  moves locally while held — bar, clock and current lyric line all follow it —
+  and exactly one `PUT /me/player/seek` is sent on release. Firing per repeat
+  would be ~3 blocking round trips a second, and the scrub would stutter
+  against its own traffic.
+- **Double-tap ⏮/⏭ changes track.** A single tap is deliberately inert, which
+  is what keeps the double tap instant: with no action to hold back there is
+  nothing to wait 350 ms for. A lone tap prints `cift dokun` rather than
+  leaving the button feeling broken.
+- **Volume moved to a chord:** hold ⏯ and tap ⏮/⏭. It collides with no other
+  gesture, works one-handed, and ⏯'s existing hold hint now also names it, so
+  it is discoverable rather than hidden.
+
+### Fixed
+
+- **CI compiled nothing, from the first commit onwards.** `ci.yml` asked for
+  `ArduinoJson@^7.0.0`; arduino-cli does not understand semver ranges and fails
+  with `Invalid version: no major version found`, which killed the library
+  install and took the whole compile job with it. All three libraries are now
+  pinned to exact versions. The green badge on v1.0.0 was never earned.
+- **gitleaks never ran either.** `.gitleaks.toml` used a negative lookahead;
+  gitleaks compiles rules with Go's RE2, which has none, so it panicked on
+  startup instead of scanning. Placeholders are now excluded with a rule-level
+  allowlist. Verified locally: clean on this repo, and still catches a planted
+  password and client secret.
 
 ## [1.1.0] — 2026-08-30
 
