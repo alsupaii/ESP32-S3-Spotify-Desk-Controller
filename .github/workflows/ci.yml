@@ -46,6 +46,7 @@ jobs:
             - name: ArduinoJson
               version: ^7.0.0
             - name: U8g2
+            - name: TJpg_Decoder
           sketch-paths: |
             - SpotifyDeskController
             - tools/I2CScanner

@@ -13,6 +13,90 @@ enough.
 
 Nothing yet.
 
+## [1.1.0] — 2026-08-30
+
+Album art and time-synced lyrics. Verified compiling against the real ESP32-S3
+toolchain: 83% of program storage, 19% of dynamic memory, zero warnings at
+`--warnings all`.
+
+### Added
+
+- **Album cover on the OLED.** Spotify's smallest album image (64×64, ~2.5 KB)
+  is downloaded once per track and **Atkinson-dithered** to 1 bit, then drawn at
+  64×64 — the full height of the panel, centred. Atkinson rather than
+  Floyd–Steinberg on purpose: it forwards only 6/8 of the quantisation error,
+  which keeps flat areas from filling with noise, and at this size that is the
+  difference between a recognisable cover and a smudge. The two 30 px columns
+  either side are split by meaning: left is position (volume, play state,
+  elapsed, total, and a vertical progress bar down the far edge), right is
+  identity (track and artist, scrolling at 4×6). Steady-state cost is 512 bytes;
+  the grayscale scratch buffer is freed as soon as the decode finishes.
+- **Time-synced lyrics** from [lrclib.net](https://lrclib.net) — free, open, no
+  API key. Spotify has no lyrics endpoint and never has, so this is a separate
+  source, not a Spotify feature. Exact lookup first, then a search fallback,
+  because the exact lookup matches on album and duration and Spotify's metadata
+  rarely agrees to the second.
+- **Automatic view switching.** A track change shows the cover until the first
+  sung line lands, then follows the lyrics. Measured against playback position
+  rather than wall clock, so powering on mid-song goes straight to the words,
+  and a long instrumental intro keeps the cover up for exactly as long as it
+  lasts.
+- **Three-way ⏯ button.** Tap = play/pause, hold ~0.5 s = switch view and stop
+  auto-switching until the next track, hold ~2.5 s = full resync. The action is
+  chosen on *release*, and while the button is down the screen names the one
+  that is armed, so it is never discovered after the fact.
+- Column-clipped marquee, so a long title scrolling beside the album art cannot
+  spill over it.
+
+### Changed
+
+- `GET /v1/me/player` now also requests the track id, album name and album image
+  list. The track id is what detects a track change; before this the firmware
+  had no way to know one song had ended and another begun.
+- Lyric responses are **scanned as they stream off the socket** instead of being
+  parsed. lrclib's search can return twenty matches each carrying a full copy of
+  the plain *and* synced lyrics — hundreds of kilobytes. Buffering that, or
+  letting ArduinoJson build a tree from it, needs more memory than an ESP32 has
+  free once TLS is up.
+
+### Fixed
+
+- **A failed connection no longer reports itself as "WiFi YOK".**
+  `spotifyRequest()` used -1 to mean "no Wi-Fi", but HTTPClient also returns -1
+  for `CONNECTION_REFUSED`. A refused or timed-out TLS connection therefore lit
+  the Wi-Fi failure message while the radio was fine - the screen lying about
+  which subsystem had broken. Sentinels moved to -100..-103, clear of
+  HTTPClient's range, and connection failures now get their own message,
+  `baglanti kurulamadi`, with the code.
+- **Cover and lyric downloads no longer share the Spotify TLS client.** Cycling
+  one `WiFiClientSecure` between `api.spotify.com`, `i.scdn.co` and `lrclib.net`
+  forced a fresh handshake on every switch and left each call contending for a
+  socket that had just served another host. The media fetches now build their
+  own client, freed between calls.
+- **Downloads yield to the buttons.** A fetch reads the pins directly while
+  waiting on the socket and abandons the transfer the moment a finger goes down,
+  leaving the work queued. Fetches also wait for 700 ms of button silence before
+  starting, so skipping through tracks no longer queues each press behind the
+  previous track's downloads.
+- **Skipping clears the old cover and lyrics immediately**, instead of pairing
+  the previous song's art with the next song's title until the poll lands.
+- A connection failure now drops the socket so the next attempt starts from a
+  clean handshake.
+
+### Known limitations
+
+- **Lyrics exist for roughly two thirds of tracks.** Measured over a 12-track
+  Turkish and international sample: 8 time-synced, 1 plain-text only (no
+  timestamps, unusable), 3 absent. Coverage is thinner outside the Anglophone
+  mainstream. The screen falls back to the cover rather than showing an
+  empty pane.
+- Covers are 1-bit dithered, not greyscale. The panel has no greys. Smooth
+  colour art needs a different display, not different firmware.
+
+### Dependencies
+
+- Adds `TJpg_Decoder` by Bodmer.
+
 ## [1.0.0] — 2026-08-29
 
 First working build, verified on hardware.
@@ -69,5 +153,6 @@ First working build, verified on hardware.
   documented in `SECURITY.md`.
 - Credentials live in plaintext in flash and are recoverable with physical access.
 
-[Unreleased]: https://github.com/alsupaii/ESP32-S3-Spotify-Desk-Controller/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/alsupaii/ESP32-S3-Spotify-Desk-Controller/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/alsupaii/ESP32-S3-Spotify-Desk-Controller/releases/tag/v1.1.0
 [1.0.0]: https://github.com/alsupaii/ESP32-S3-Spotify-Desk-Controller/releases/tag/v1.0.0

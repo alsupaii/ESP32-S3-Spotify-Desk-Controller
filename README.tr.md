@@ -12,6 +12,13 @@ Masanda duran, üç butonlu ve 0.96" OLED ekranlı küçük bir kutu:
 cihaz, ses seviyesi ve canlı ilerleme çubuğu. **Wi-Fi üzerinden Spotify Web
 API** ile konuşuyor.
 
+v1.1.0'dan beri **albüm kapağını** da gösteriyor (1 bit'e dither'lanmış) ve
+sözü olan şarkılarda **zaman damgalı sözleri** takip ediyor. Kapak Spotify'dan
+geliyor; sözler gelmiyor — Web API'de hiçbir zaman lyrics uç noktası olmadı —
+o yüzden sözler [lrclib.net](https://lrclib.net) üzerinden alınıyor: bedava,
+API anahtarı istemiyor. Nesi çalışıyor, nerede çalışmıyor:
+[Kapak ve sözler](#kapak-ve-sözler).
+
 *English: [README.md](README.md)*
 
 ---
@@ -77,6 +84,7 @@ tercih ediyor — bu da Wi-Fi + Spotify Web API demek.
 * Kütüphaneler (Library Manager'dan):
   * `ArduinoJson` — Benoit Blanchon — **v7.x**
   * `U8g2` — oliver
+  * `TJpg_Decoder` — Bodmer — albüm kapağını çözmek için
 * Bilgisayarında Python 3.8+ (sadece tek seferlik token adımı için)
 
 ---
@@ -173,7 +181,13 @@ kumandadır, çalar değil. Hiçbir yerde bir şey çalmıyorsa ekran dürüstç
 | ⏮ / ⏭ kısa bas | Önceki / sonraki şarkı |
 | ⏯ kısa bas | Oynat / duraklat |
 | **⏮ / ⏭ basılı tut** | Sesi azalt / artır — saniyede ~3 kez, %5'lik adımlarla |
-| **⏯ basılı tut** | Token + durum tam senkron (resync) |
+| **⏯ ~0.5 sn basılı tut** | Kapak ↔ sözler arası geçiş, otomatik geçişi durdurur |
+| **⏯ ~2.5 sn basılı tut** | Token + durum tam senkron (resync) |
+
+⏯'nin üç işlevi var, o yüzden kararı **bıraktığında** veriyor: ne kadar
+tuttuğuna göre. Sen tuşu basılı tutarken ekran hangisinin kurulu olduğunu
+yazıyor — `BIRAK: SOZLER`, `BIRAK: KAPAK`, `BIRAK: SENKRON`. Yani hangisini
+tetiklediğini sonradan keşfetmek zorunda kalmıyorsun.
 
 Basılı tutma eşiği 500 ms. Ses değişince ekranda seviyeyi ve çubuğu gösteren
 geçici bir kutu çıkar. Her Spotify Connect cihazı uzaktan ses kontrolünü kabul
@@ -189,6 +203,94 @@ söylemez.
 
 ---
 
+## Kapak ve sözler
+
+### Ekran ne yapıyor
+
+Şarkı değişince **kapak** çıkıyor ve **ilk söz satırı gelene kadar** duruyor,
+sonra ekran **sözleri** takip etmeye başlıyor. İlk satırı 0:03'te giren bir
+şarkıda kapak üç saniye duruyor; uzun enstrümantal girişi olan bir şarkıda ise
+giriş boyunca duruyor. ⏯'ye basılı tutarak bu seçimi sen devralabilirsin;
+devraldığın seçim bir sonraki şarkıya kadar geçerli. Sözü olmayan şarkılarda
+ekran kapakta kalıyor — geçilecek bir şey yok, ve sorarsan ekran bunu söylüyor.
+
+Geçiş anı duvar saatine göre değil **şarkının kaçıncı saniyesinde olduğuna**
+göre ölçülüyor. Yani kutuyu şarkının ortasında açarsan doğrudan sözlere
+geçiyor.
+
+### Albüm kapağı
+
+Spotify üç boyut veriyor; firmware en küçüğünü alıyor — **64×64 ve yaklaşık
+2.5 KB**. Yani küçültülecek bir şey yok, Spotify zaten ihtiyacımız olan boyutu
+veriyor. İndirme şarkı başına bir kez oluyor, her sorguda değil.
+
+Asıl iş onu 1 bit'lik ekrana çevirmekte. Düz eşikleme çoğu kapağı okunmaz bir
+lekeye çeviriyor, o yüzden **Atkinson dithering** kullanılıyor: kuantalama
+hatasının sadece 6/8'ini komşu piksellere aktarıyor. Hatanın bir kısmını geride
+bırakmak, geniş düz alanların gürültüyle dolmasını engelliyor — 48 piksellik
+bir karede tanınabilir kapakla leke arasındaki fark tam olarak bu.
+
+Kapak **64×64** çiziliyor — yani panelin tam yüksekliği, ortalanmış; bir kare
+burada bundan büyük olamaz. Geriye 30 pikselik iki sütun kalıyor ve bunlar her
+şeyle doldurulmak yerine anlamına göre bölündü: **solda neredesin** (ses,
+oynat/duraklat, geçen ve toplam süre, ve en kenarda dikey ilerleme çubuğu),
+**sağda ne çalıyor** (şarkı ve sanatçı, kayarak). Yan yazılar 4×6 fontla, aynı
+anda yaklaşık yedi karakter — tam boy kapağın bedeli bu.
+
+Sürekli maliyeti **512 bayt**. Gri tonlamalı ara bellek sadece çözme sırasında
+ayrılıyor, hemen sonra bırakılıyor.
+
+### Sözler
+
+**Spotify'ın lyrics uç noktası yok** ve hiç olmadı. Ortalıkta "Spotify lyrics
+API" diye dolaşan projeler, çalınmış bir oturum çerezi ile Spotify'ın
+belgelenmemiş iç uçlarını çağırıyor: kullanım şartlarına aykırı, ve Spotify bir
+şey değiştirdiği anda bozuluyor. Bu proje onu yapmıyor.
+
+Onun yerine **[lrclib.net](https://lrclib.net)** sorgulanıyor — bedava, açık
+kaynak, API anahtarı yok, hız sınırı yok. Önce tam eşleşme deneniyor, olmazsa
+aramaya düşüyor; çünkü tam eşleşme albüm ve süreye bakıyor, Spotify'ın
+verisiyle lrclib'inki de nadiren saniyesine kadar tutuyor.
+
+Kapsama gerçek ama kısmi. 12 parçalık Türkçe + yabancı bir örneklemde ölçtüm:
+
+| Sonuç | Adet |
+|-------|------|
+| Zaman damgalı söz | 8 |
+| Sadece düz metin (zaman damgası yok, kullanılamaz) | 1 |
+| Veritabanında hiç yok | 3 |
+
+Yani kabaca **her üç şarkıdan birinde söz çıkmayacak**, dinlediğin müzik
+İngilizce ana akımın dışındaysa daha da fazla. Bu veritabanının bir özelliği,
+kod hatası değil; ekran boş bir pencere göstermek yerine kapağa dönüyor.
+
+Cevap ayrıştırılmıyor, **soketten geldiği gibi taranıyor**. lrclib'in araması
+yirmi sonuç dönebiliyor ve her biri sözün hem düz hem zamanlı kopyasını
+taşıyor — yüzlerce kilobayt. Onu belleğe almak da, ArduinoJson'a ağaç
+kurdurmak da, TLS açıkken ESP32'de boşta kalan bellekten fazlasını istiyor.
+
+Taramanın ikinci faydası daha da önemli çıktı: **aradığını bulduğu anda
+bağlantıyı kapatabiliyor.** Gerçek cevaplarla ölçüm:
+
+| Parça | Tam cevap | Kapatana kadar inen |
+|-------|-----------|---------------------|
+| Duman — Her Şeyi Yak | 161 KB | 3 KB |
+| Tarkan — Kuzu Kuzu | 187 KB | 3 KB |
+| Radiohead — Creep | 116 KB | 2 KB |
+| Sagopa Kajmer — Bir Pesimistin Gözyaşları | 60 KB | 8 KB |
+
+Yani yedek yol birkaç yüz değil birkaç kilobayta mal oluyor, şarkı değişiminde
+butonlar gözle görülür şekilde donmuyor.
+
+### Kapak neden renkli değil
+
+Gördüğün akıcı renkli kapaklı projeler **renkli TFT** kullanıyor — genelde
+ST7789 240×240 SPI panel. 0.96" SSD1306 ise 128×64 ve **1 bit**: ara ton yok,
+yedi kat az piksel. Yukarıdaki her şey bu panelin dürüstçe yapabileceği şey,
+renkli bir tasarımın kırpılmış hâli değil.
+
+---
+
 ## Nasıl çalışıyor?
 
 ```
@@ -199,10 +301,19 @@ söylemez.
                    ▼           │
                PlayerState ◄── pollPlayer()  GET /v1/me/player
                    │
-                   ▼
-               render() ──I²C──► SSD1306
+                   │  sarki kimligi degisti mi?
+                   ├──────────────► fetchCover()  ──► i.scdn.co   (64x64 JPEG)
+                   │                                   └► dither ─┐
+                   ├──────────────► fetchLyrics() ──► lrclib.net  │
+                   │                                   └► LRC ────┤
+                   ▼                                              ▼
+               render() ──I²C──► SSD1306        coverBits[] / lyrics[]
 ```
 
+* **Her turda en fazla bir indirme.** Kapak ve sözler ayrı ayrı bloklayan HTTP
+  çağrıları. Şarkı değişince ikisi de kuyruğa giriyor ama tur başına yalnızca
+  biri işleniyor, böylece butonlar arka arkaya iki gidiş-dönüş boyunca
+  donmuyor. Önce kapak alınıyor — ilk on saniye ekranda o var.
 * **`loop()` içinde `delay()` yok.** Butonlar her turda okunuyor, bu yüzden
   tepki anında; tek bloklayan şey HTTP çağrısının kendisi.
 * **Uyarlanabilir sorgu aralığı** — çalarken 4 sn, boştayken 12 sn, buton
@@ -232,6 +343,8 @@ söylemez.
 | Play/pause **403** dönüyor | Ücretsiz hesap ya da cihaz o işlemi kısıtlıyor. Komut kontrolü **Premium** ister. |
 | Kart durup dururken yeniden başlıyor | GPIO 35/36/37 kullanmışsın. **N16R8**'de bunlar octal PSRAM'e bağlı. |
 | Buton hiçbir şey yapmıyor | 4 bacaklı tact butonlar ikişerli bağlıdır — butonu 90° çevir. |
+| `baglanti kurulamadi` + negatif kod | Wi-Fi ayakta ama çağrı tamamlanmadı: bağlantı reddedildi, TLS el sıkışması başarısız oldu ya da okuma zaman aşımına uğradı. Genelde geçici; firmware soketi düşürüp bir sonraki sorguda tekrar deniyor. |
+| Sözü olduğunu bildiğin şarkıda söz gelmiyor | lrclib **Spotify'ın bildirdiği ilk sanatçıya** göre eşleştiriyor. Remix'ler ve orijinalinden farklı künyeye sahip feat'ler sık ıskalanıyor. |
 | `JsonDocument` / `DeserializationOption::Filter` derleme hatası | ArduinoJson v6 kuruluymuş. Bu sketch **v7.x** istiyor — Library Manager'dan güncelle. |
 
 ---
