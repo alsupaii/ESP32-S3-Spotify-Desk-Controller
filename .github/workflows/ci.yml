@@ -25,7 +25,7 @@ jobs:
     name: Compile sketches
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # config.h is gitignored (it holds real credentials). The example file has
       # placeholder values that compile fine, so CI stands one up on the fly.
@@ -63,7 +63,7 @@ jobs:
     name: Secret scan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -80,7 +80,7 @@ jobs:
     name: Repo hygiene
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: config.h must never be tracked
         run: |
