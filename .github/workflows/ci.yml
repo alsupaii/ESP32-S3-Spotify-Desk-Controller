@@ -42,11 +42,18 @@ jobs:
           platforms: |
             - name: esp32:esp32
               source-url: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          # Exact versions only. arduino-cli does not understand semver ranges:
+          # "ArduinoJson@^7.0.0" fails with "Invalid version: no major version
+          # found", which killed the library install and took this whole job
+          # down on every run from the first commit onwards. Bump these
+          # deliberately - a surprise red build teaches you to ignore CI.
           libraries: |
             - name: ArduinoJson
-              version: ^7.0.0
+              version: 7.4.3
             - name: U8g2
+              version: 2.36.19
             - name: TJpg_Decoder
+              version: 1.1.0
           sketch-paths: |
             - SpotifyDeskController
             - tools/I2CScanner
